@@ -129,8 +129,53 @@
 }
 ::-webkit-scrollbar-thumb {
   background: hsl(var(--muted-foreground) / 0.3);
-  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--muted-foreground) / 0.5);
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .bg-\[hsl\(215\,28\%\,17\%\)\],
+  .bg-\[hsl\(215\,28\%\,15\%\)\],
+  .bg-\[hsl\(215\,28\%\,12\%\)\],
+  .bg-\[hsl\(215\,25\%\,27\%\)\] {
+    background: #fff !important;
+  }
+
+  input,
+  textarea,
+  select {
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  button {
+    display: none !important;
+  }
+
+  table {
+    font-size: 10px;
+  }
 }

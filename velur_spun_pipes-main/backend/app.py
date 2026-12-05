@@ -144,6 +144,9 @@ def add_item():
         d = request.json
         db.collection('items').add({
             'name': d['name'],
+            'brand': str(d.get('brand', '')).strip(),
+            'size': str(d.get('size', '')).strip(),
+            'variety': str(d.get('variety', '')).strip(),
             'price': float(d['price']),
             'stock': int(d.get('stock', 0)),
             'gst': float(d.get('gst', 18))
@@ -158,6 +161,9 @@ def update_item(item_id):
         d = request.json
         db.collection('items').document(item_id).update({
             'name': d['name'],
+            'brand': str(d.get('brand', '')).strip(),
+            'size': str(d.get('size', '')).strip(),
+            'variety': str(d.get('variety', '')).strip(),
             'price': float(d['price']),
             'stock': int(d['stock']),
             'gst': float(d.get('gst', 18))
@@ -317,6 +323,45 @@ def save_sale():
         if not items_req:
             return jsonify({"success": False, "error": "No items in cart"}), 400
 
+        party_name = str(data.get('party_name', '')).strip()
+        if not party_name:
+            return jsonify({"success": False, "error": "Customer name is required"}), 400
+
+        party_matches = list(
+            db.collection('parties')
+            .where('name_lower', '==', party_name.lower())
+            .limit(1)
+            .stream()
+        )
+        if party_matches:
+            party_match = party_matches[0]
+            party_update = {}
+            for field in (
+                'billing_address',
+                'shipping_address',
+                'vehicle_number',
+                'gst_number',
+                'customer_email',
+                'phone_number',
+            ):
+                value = data.get(field)
+                if value is not None:
+                    party_update[field] = value
+            if party_update:
+                party_match.reference.update(party_update)
+        else:
+            db.collection('parties').add({
+                'name': party_name,
+                'name_lower': party_name.lower(),
+                'gst_number': data.get('gst_number', ''),
+                'customer_email': data.get('customer_email', ''),
+                'phone_number': data.get('phone_number', ''),
+                'billing_address': data.get('billing_address', ''),
+                'shipping_address': data.get('shipping_address', ''),
+                'vehicle_number': data.get('vehicle_number', ''),
+                'eway_number': '',
+            })
+
         subtotal = 0
         validated_items = []
         stock_updates = []
@@ -351,6 +396,9 @@ def save_sale():
             subtotal += taxable  # subtotal = sum of taxable amounts
             validated_items.append({
                 'name': item['name'],
+                'brand': db_item.get('brand', ''),
+                'size': db_item.get('size', ''),
+                'variety': db_item.get('variety', ''),
                 'hsn': HSN,
                 'description': item.get('description', ''),
                 'qty': req_qty,
@@ -580,10 +628,7 @@ def invoice_pdf(sale_id):
 
         party     = sale.get('party_name', '')
         bill_addr = sale.get('billing_address', '')
-        ship_addr = sale.get('shipping_address', '')
         gst_no    = sale.get('gst_number', '')
-        vehicle   = sale.get('vehicle_number', '')
-        eway      = sale.get('eway_number', '')
         notes     = sale.get('notes', '')
         s_items   = sale.get('items', [])
         grand     = float(sale.get('grand_total', 0))
@@ -691,29 +736,14 @@ def invoice_pdf(sale_id):
             if gst_no:
                 put(f"GSTIN: {gst_no}", LM + 4, by, sz=8); by -= 11
             put(f"State: 33-Tamil Nadu", LM + 4, by, sz=8); by -= 11
-            if vehicle:
-                put(f"Vehicle No: {vehicle}", LM + 4, by, sz=8)
 
             # Invoice Details
             put('Invoice Details:', MID + 4, cur - 11, sz=8, bold=True)
             put(f"No:  {inv_no}",   MID + 4, cur - 23, sz=9, bold=True)
             put(f"Date:  {date_str}", MID + 4, cur - 36, sz=8)
             iy = cur - 49
-            if eway:
-                put(f"E-way Bill No: {eway}", MID + 4, iy, sz=8); iy -= 13
             put(f"Place Of Supply: 33-Tamil Nadu", MID + 4, iy, sz=8)
             cur = r1_bot
-
-            # ── Row 2: Ship To (full width) ───────────────────────────────
-            R2_H   = 42
-            r2_bot = cur - R2_H
-            bx(LM, r2_bot, TW, R2_H, lw=0.6)
-            hl(r2_bot, lw=0.8)
-            put('Ship To:', LM + 4, cur - 11, sz=8, bold=True)
-            sy = cur - 22
-            for ln in _wraplines(ship_addr, 88)[:2]:
-                put(ln, LM + 4, sy, sz=8); sy -= 11
-            cur = r2_bot
 
         else:
             # ── Estimate: 2-column ────────────────────────────────────────
@@ -730,7 +760,6 @@ def invoice_pdf(sale_id):
                 put(ln, LM + 4, by, sz=8); by -= 11
             parts = []
             if phone:   parts.append(f"Contact No: {phone}")
-            if vehicle: parts.append(f"Vehicle No: {vehicle}")
             put('    '.join(parts), LM + 4, by, sz=8)
 
             put('Estimate Details:', MID + 4, cur - 11, sz=8, bold=True)
@@ -758,7 +787,11 @@ def invoice_pdf(sale_id):
             ttax   += taxable; tgst += ga; tqty += qty
             desc    = item.get('description', '')
             name    = item.get('name', '')
-            name_cell = f"{name}<br/><font size='6.5'><i>({desc})</i></font>" if desc else name
+            brand = item.get('brand', '')
+            size = item.get('size', '')
+            variety = item.get('variety', '')
+            detail_parts = [p for p in (brand, size, variety, desc) if p]
+            name_cell = f"{name}<br/><font size='6.5'><i>{' • '.join(detail_parts)}</i></font>" if detail_parts else name
             tax_label = f"Rs. {ga:,.2f}<br/>({'IGST' if tax_type == 'IGST' else 'GST'} {int(tp)}%)"
             item_rows.append([
                 _pc(str(i)),
@@ -934,7 +967,6 @@ def invoice_pdf(sale_id):
         put('Description:', LM + 4, DESC_TOP - 12, sz=8, bold=True)
         if is_inv:
             dlines = []
-            if vehicle: dlines.append(f"VEHICLE NO. {vehicle}")
             dlines.append(f"HSN CODE . 6109")
             if notes:   dlines.append(notes)
         else:

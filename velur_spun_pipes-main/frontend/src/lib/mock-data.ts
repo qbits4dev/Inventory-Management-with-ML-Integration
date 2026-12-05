@@ -1,6 +1,9 @@
 export interface Item {
   id: string;
   name: string;
+  brand?: string;
+  size?: string;
+  variety?: string;
   price: number;
   gst: number;
   stock: number;
@@ -21,6 +24,9 @@ export interface Customer {
 
 export interface SaleItem {
   name: string;
+  brand?: string;
+  size?: string;
+  variety?: string;
   hsn: string;
   description: string;
   qty: number;

@@ -13,8 +13,8 @@ import { toast } from 'sonner';
 import type { Customer } from '@/lib/mock-data';
 
 const EMPTY_FORM = {
-  name: '', gst_number: '', customer_email: '', phone_number: '',
-  billing_address: '', shipping_address: '', vehicle_number: '', eway_number: '',
+  name: '', customer_email: '', phone_number: '',
+  billing_address: '',
 };
 
 export default function Customers() {
@@ -31,18 +31,15 @@ export default function Customers() {
 
   const filtered = customers.filter((c) =>
     c.name.toLowerCase().includes(search.toLowerCase()) ||
-    (c.phone_number || '').includes(search) ||
-    (c.gst_number || '').toLowerCase().includes(search.toLowerCase())
+    (c.phone_number || '').includes(search)
   );
 
   const openAdd = () => { setEditId(null); setForm(EMPTY_FORM); setShowForm(true); };
   const openEdit = (c: Customer) => {
     setEditId(c.id);
     setForm({
-      name: c.name, gst_number: c.gst_number || '', customer_email: c.customer_email || '',
+      name: c.name, customer_email: c.customer_email || '',
       phone_number: c.phone_number || '', billing_address: c.billing_address || '',
-      shipping_address: c.shipping_address || '', vehicle_number: c.vehicle_number || '',
-      eway_number: c.eway_number || '',
     });
     setShowForm(true);
   };
@@ -108,20 +105,18 @@ export default function Customers() {
               <TableRow className="hover:bg-transparent">
                 <TableHead className="text-xs">Name</TableHead>
                 <TableHead className="text-xs">Phone</TableHead>
-                <TableHead className="text-xs hidden md:table-cell">GSTIN</TableHead>
                 <TableHead className="text-xs hidden lg:table-cell">Billing Address</TableHead>
                 <TableHead className="text-xs text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.length === 0 ? (
-                <TableRow><TableCell colSpan={5} className="text-center py-8 text-muted-foreground">No customers found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={4} className="text-center py-8 text-muted-foreground">No customers found</TableCell></TableRow>
               ) : (
                 filtered.map((c) => (
                   <TableRow key={c.id} className="hover:bg-muted/50">
                     <TableCell className="font-medium text-sm">{c.name}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{c.phone_number || '-'}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground hidden md:table-cell">{c.gst_number || '-'}</TableCell>
                     <TableCell className="text-sm text-muted-foreground hidden lg:table-cell max-w-[200px] truncate">{c.billing_address || '-'}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
@@ -164,25 +159,9 @@ export default function Customers() {
                 <Label>Email</Label>
                 <Input placeholder="email@example.com" value={form.customer_email} onChange={f('customer_email')} />
               </div>
-              <div className="space-y-1.5">
-                <Label>GSTIN</Label>
-                <Input placeholder="33XXXXX..." value={form.gst_number} onChange={f('gst_number')} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Vehicle Number</Label>
-                <Input placeholder="TN 00 XX 0000" value={form.vehicle_number} onChange={f('vehicle_number')} />
-              </div>
-              <div className="col-span-2 space-y-1.5">
-                <Label>E-Way Number</Label>
-                <Input placeholder="E-way bill number" value={form.eway_number} onChange={f('eway_number')} />
-              </div>
               <div className="col-span-2 space-y-1.5">
                 <Label>Billing Address</Label>
                 <Input placeholder="Door No, Street, City, State - PIN" value={form.billing_address} onChange={f('billing_address')} />
-              </div>
-              <div className="col-span-2 space-y-1.5">
-                <Label>Shipping Address</Label>
-                <Input placeholder="Same as billing or different" value={form.shipping_address} onChange={f('shipping_address')} />
               </div>
             </div>
           </div>

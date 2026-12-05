@@ -22,16 +22,30 @@ export default function Inventory() {
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: "", price: "", gst: "18", stock: "" });
+  const [form, setForm] = useState({
+    name: "",
+    brand: "",
+    size: "",
+    variety: "",
+    price: "",
+    gst: "18",
+    stock: "",
+  });
 
   const filtered = sortProductsAlphabetically(
-    items.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()))
+    items.filter((i) =>
+      [i.name, i.brand, i.size, i.variety]
+        .some((value) => (value || "").toLowerCase().includes(search.toLowerCase()))
+    )
   );
 
   const openEdit = (item: typeof items[0]) => {
     setEditId(item.id);
     setForm({
       name: item.name,
+      brand: item.brand || "",
+      size: item.size || "",
+      variety: item.variety || "",
       price: String(item.price),
       gst: String(item.gst),
       stock: String(item.stock),
@@ -46,6 +60,9 @@ export default function Inventory() {
     }
     const data = {
       name: form.name,
+      brand: form.brand,
+      size: form.size,
+      variety: form.variety,
       price: parseFloat(form.price),
       gst: parseFloat(form.gst) || 18,
       stock: parseInt(form.stock) || 0,
@@ -58,7 +75,7 @@ export default function Inventory() {
         await addItem(data);
         toast.success("Item added to inventory");
       }
-      setForm({ name: "", price: "", gst: "18", stock: "" });
+      setForm({ name: "", brand: "", size: "", variety: "", price: "", gst: "18", stock: "" });
       setEditId(null);
       setShowForm(false);
     } catch (err: any) {
@@ -104,7 +121,7 @@ export default function Inventory() {
             size="sm"
             onClick={() => {
               setEditId(null);
-              setForm({ name: "", price: "", gst: "18", stock: "" });
+              setForm({ name: "", brand: "", size: "", variety: "", price: "", gst: "18", stock: "" });
               setShowForm(true);
             }}
             className="gap-1.5 shrink-0"
@@ -122,6 +139,9 @@ export default function Inventory() {
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="text-xs">Item Name</TableHead>
+                  <TableHead className="text-xs hidden md:table-cell">Brand</TableHead>
+                  <TableHead className="text-xs hidden lg:table-cell">Size</TableHead>
+                  <TableHead className="text-xs hidden lg:table-cell">Variety</TableHead>
                   <TableHead className="text-xs">Price</TableHead>
                   <TableHead className="text-xs hidden sm:table-cell">GST</TableHead>
                   <TableHead className="text-xs">Stock</TableHead>
@@ -132,7 +152,7 @@ export default function Inventory() {
               <TableBody>
                 {filtered.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
                       No items found
                     </TableCell>
                   </TableRow>
@@ -142,6 +162,9 @@ export default function Inventory() {
                     return (
                       <TableRow key={item.id} className="hover:bg-muted/50">
                         <TableCell className="font-medium text-sm">{item.name}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground hidden md:table-cell">{item.brand || "-"}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground hidden lg:table-cell">{item.size || "-"}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground hidden lg:table-cell">{item.variety || "-"}</TableCell>
                         <TableCell className="text-sm font-semibold">{formatMoney(item.price)}</TableCell>
                         <TableCell className="text-sm text-muted-foreground hidden sm:table-cell">{item.gst}%</TableCell>
                         <TableCell>
@@ -203,7 +226,21 @@ export default function Inventory() {
           <div className="space-y-4 py-2">
             <div className="space-y-2">
               <Label>Item Name *</Label>
-              <Input placeholder="e.g. 80mm 1mtr NP2 RCC Pipe" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <Input placeholder="e.g. Cotton Shirt" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-2">
+                <Label>Brand</Label>
+                <Input placeholder="Brand name" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label>Size</Label>
+                <Input placeholder="S / M / XL" value={form.size} onChange={(e) => setForm({ ...form, size: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label>Variety</Label>
+                <Input placeholder="Color / fabric / type" value={form.variety} onChange={(e) => setForm({ ...form, variety: e.target.value })} />
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-2">

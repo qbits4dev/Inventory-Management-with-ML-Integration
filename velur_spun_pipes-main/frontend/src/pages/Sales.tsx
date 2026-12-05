@@ -1,11 +1,11 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { GripVertical, Plus, Trash2, Save, Receipt, ChevronDown, X } from 'lucide-react';
+import { GripVertical, Plus, Trash2, Save, Receipt, Printer } from 'lucide-react';
 import { useERPStore } from '@/lib/store';
 import { formatMoney } from '@/lib/mock-data';
 import { sortProductsAlphabetically } from '@/lib/utils';
@@ -27,103 +27,12 @@ const TAX_OPTIONS = [
   { label: 'IGST@28%', pct: 28, type: 'IGST' },
 ];
 
-// ── Searchable customer combobox ──────────────────────────────────────────────
-function CustomerCombobox({
-  customers,
-  value,
-  onChange,
-}: {
-  customers: { id: string; name: string }[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const ref = useRef<HTMLDivElement>(null);
-
-  const selected = customers.find((c) => c.id === value);
-
-  // Close on outside click
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  const filtered = useMemo(() => {
-    const q = query.toLowerCase();
-    return [...customers]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .filter((c) => c.name.toLowerCase().includes(q));
-  }, [customers, query]);
-
-  const handleSelect = (id: string) => {
-    onChange(id);
-    setQuery('');
-    setOpen(false);
-  };
-
-  const handleClear = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onChange('');
-    setQuery('');
-  };
-
-  return (
-    <div ref={ref} className="relative">
-      <div
-        className={`flex items-center h-10 w-full rounded-md border border-input bg-background px-3 text-sm cursor-text transition-colors ${open ? 'ring-1 ring-ring border-ring' : 'hover:border-muted-foreground/50'}`}
-        onClick={() => { setOpen(true); }}
-      >
-        {open ? (
-          <input
-            autoFocus
-            className="flex-1 bg-transparent outline-none placeholder:text-muted-foreground text-sm"
-            placeholder="Type to search customer..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        ) : (
-          <span className={`flex-1 truncate ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>
-            {selected ? selected.name : '-- Choose a Customer --'}
-          </span>
-        )}
-        <div className="flex items-center gap-1 ml-2 shrink-0">
-          {selected && !open && (
-            <button onClick={handleClear} className="text-muted-foreground hover:text-foreground">
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
-        </div>
-      </div>
-
-      {open && (
-        <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-lg max-h-60 overflow-y-auto">
-          {filtered.length === 0 ? (
-            <div className="px-3 py-4 text-sm text-muted-foreground text-center">No customers found</div>
-          ) : (
-            filtered.map((c) => (
-              <div
-                key={c.id}
-                onMouseDown={() => handleSelect(c.id)}
-                className={`px-3 py-2 text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground ${value === c.id ? 'bg-primary/10 text-primary font-medium' : ''}`}
-              >
-                {c.name}
-              </div>
-            ))
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 interface BillRow {
   itemId: string;
   name: string;
+  brand: string;
+  size: string;
+  variety: string;
   hsn: string;
   description: string;
   qty: number;
@@ -146,18 +55,15 @@ function calcRow(r: BillRow): BillRow {
 }
 
 const emptyRow = (): BillRow =>
-  calcRow({ itemId: '', name: '', hsn: HSN, description: '', qty: 1, unit: 'Nos', price: 0, discountPct: 0, discountAmt: 0, taxPct: 18, taxType: 'GST', taxAmt: 0, amount: 0 });
+  calcRow({ itemId: '', name: '', brand: '', size: '', variety: '', hsn: HSN, description: '', qty: 1, unit: 'Nos', price: 0, discountPct: 0, discountAmt: 0, taxPct: 18, taxType: 'GST', taxAmt: 0, amount: 0 });
 
 export default function Sales() {
-  const { items, customers, addSale } = useERPStore();
+  const { items, customers, addSale, fetchCustomers } = useERPStore();
   const [docType, setDocType] = useState<'Tax Invoice' | 'Estimation'>('Tax Invoice');
 
-  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [customerName, setCustomerName] = useState('');
   const [billingAddress, setBillingAddress] = useState('');
-  const [shippingAddress, setShippingAddress] = useState('');
-  const [vehicleNumber, setVehicleNumber] = useState('');
-  const [ewayNumber, setEwayNumber] = useState('');
-  const [gstNumber, setGstNumber] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
 
   const [rows, setRows] = useState<BillRow[]>([emptyRow()]);
   const [notes, setNotes] = useState('');
@@ -165,15 +71,13 @@ export default function Sales() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!selectedCustomerId) return;
-    const c = customers.find((x) => x.id === selectedCustomerId);
+    const name = customerName.trim().toLowerCase();
+    if (!name) return;
+    const c = customers.find((x) => x.name.trim().toLowerCase() === name);
     if (!c) return;
     setBillingAddress(c.billing_address || '');
-    setShippingAddress(c.shipping_address || '');
-    setVehicleNumber(c.vehicle_number || '');
-    setEwayNumber(c.eway_number || '');
-    setGstNumber(c.gst_number || '');
-  }, [selectedCustomerId, customers]);
+    setPhoneNumber(c.phone_number || '');
+  }, [customerName, customers]);
 
   const sortedItems = sortProductsAlphabetically(items);
 
@@ -188,7 +92,16 @@ export default function Sales() {
     if (!item) return;
     setRows((prev) =>
       prev.map((r, i) =>
-        i === idx ? calcRow({ ...r, itemId, name: item.name, price: item.price, hsn: HSN }) : r
+        i === idx ? calcRow({
+          ...r,
+          itemId,
+          name: item.name,
+          brand: item.brand || '',
+          size: item.size || '',
+          variety: item.variety || '',
+          price: item.price,
+          hsn: HSN,
+        }) : r
       )
     );
   };
@@ -231,10 +144,9 @@ export default function Sales() {
   const grandTotal = totalAmount;
   const balanceDue = grandTotal - advance;
 
-  const selectedCustomer = customers.find((c) => c.id === selectedCustomerId);
-
   const handleSave = async () => {
-    if (!selectedCustomerId) { toast.error('Select a customer'); return; }
+    const name = customerName.trim();
+    if (!name) { toast.error('Enter a customer name'); return; }
     const validRows = rows.filter((r) => r.name && r.qty > 0);
     if (validRows.length === 0) { toast.error('Add at least one item'); return; }
 
@@ -251,14 +163,14 @@ export default function Sales() {
     setSaving(true);
     try {
       const result = await addSale({
-        party_name: selectedCustomer?.name,
+        party_name: name,
         billing_address: billingAddress,
-        shipping_address: shippingAddress,
-        vehicle_number: vehicleNumber,
-        eway_number: ewayNumber,
-        gst_number: gstNumber,
+        phone_number: phoneNumber,
+        eway_number: '',
+        gst_number: '',
         items: validRows.map((r) => ({
-          name: r.name, hsn: r.hsn, description: r.description,
+          name: r.name, brand: r.brand, size: r.size, variety: r.variety,
+          hsn: r.hsn, description: r.description,
           qty: r.qty, unit: r.unit, price: r.price,
           discount_pct: r.discountPct, discount_amt: r.discountAmt,
           tax_pct: r.taxPct, tax_type: r.taxType, tax_amt: r.taxAmt, amount: r.amount,
@@ -269,9 +181,11 @@ export default function Sales() {
       });
       toast.success(`${docType} saved! Opening PDF...`);
       window.open(`${import.meta.env.VITE_API_URL || ''}/api/invoice_pdf/${result.id}`, '_blank');
+      await fetchCustomers();
       setRows([emptyRow()]);
-      setSelectedCustomerId('');
-      setBillingAddress(''); setShippingAddress(''); setVehicleNumber(''); setEwayNumber(''); setGstNumber('');
+      setCustomerName('');
+      setBillingAddress('');
+      setPhoneNumber('');
       setNotes(''); setAdvance(0);
     } catch (err: any) {
       toast.error(err.message);
@@ -317,32 +231,26 @@ export default function Sales() {
             <CardContent>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label>Select Customer *</Label>
-                  <CustomerCombobox
-                    customers={customers}
-                    value={selectedCustomerId}
-                    onChange={setSelectedCustomerId}
+                  <Label>Customer Name *</Label>
+                  <Input
+                    list="customer-name-options"
+                    placeholder="Type or select a customer"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
                   />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>GSTIN</Label>
-                  <Input placeholder="Customer GSTIN" value={gstNumber} onChange={(e) => setGstNumber(e.target.value)} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Vehicle Number</Label>
-                  <Input placeholder="TN 00 XX 0000" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>E-Way Number</Label>
-                  <Input placeholder="E-way bill number" value={ewayNumber} onChange={(e) => setEwayNumber(e.target.value)} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Billing Address</Label>
-                  <Input placeholder="Billing address" value={billingAddress} onChange={(e) => setBillingAddress(e.target.value)} />
+                  <datalist id="customer-name-options">
+                    {customers.map((customer) => (
+                      <option key={customer.id} value={customer.name} />
+                    ))}
+                  </datalist>
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label>Shipping Address</Label>
-                  <Input placeholder="Shipping address" value={shippingAddress} onChange={(e) => setShippingAddress(e.target.value)} />
+                  <Label>Phone Number</Label>
+                  <Input placeholder="9876543210" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Billing Address</Label>
+                  <Input placeholder="Billing address" value={billingAddress} onChange={(e) => setBillingAddress(e.target.value)} />
                 </div>
               </div>
             </CardContent>
@@ -410,7 +318,7 @@ export default function Sales() {
                                   value={item.id}
                                   disabled={item.stock === 0 && docType === 'Tax Invoice'}
                                 >
-                                  {item.name} ({item.stock})
+                                  {[item.brand, item.name, item.size, item.variety].filter(Boolean).join(' • ')} ({item.stock})
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -638,18 +546,29 @@ export default function Sales() {
                       {formatMoney(balanceDue)}
                     </span>
                   </div>
-                  <Button
-                    onClick={handleSave}
-                    disabled={saving}
-                    className={`w-full h-11 text-sm font-semibold gap-2 ${
-                      docType === 'Tax Invoice'
-                        ? 'bg-emerald-600 hover:bg-emerald-700'
-                        : 'bg-violet-600 hover:bg-violet-700'
-                    }`}
-                  >
-                    <Save className="h-4 w-4" />
-                    {saving ? 'Saving...' : `Save & Generate ${docType}`}
-                  </Button>
+                  <div className="grid grid-cols-2 gap-2 no-print">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => window.print()}
+                      className="h-11 border-[hsl(215,25%,35%)] text-white hover:bg-[hsl(215,25%,27%)] gap-2"
+                    >
+                      <Printer className="h-4 w-4" />
+                      Print
+                    </Button>
+                    <Button
+                      onClick={handleSave}
+                      disabled={saving}
+                      className={`h-11 text-sm font-semibold gap-2 ${
+                        docType === 'Tax Invoice'
+                          ? 'bg-emerald-600 hover:bg-emerald-700'
+                          : 'bg-violet-600 hover:bg-violet-700'
+                      }`}
+                    >
+                      <Save className="h-4 w-4" />
+                      {saving ? 'Saving...' : `Save & Generate ${docType}`}
+                    </Button>
+                  </div>
                 </div>
               </div>
             </CardContent>

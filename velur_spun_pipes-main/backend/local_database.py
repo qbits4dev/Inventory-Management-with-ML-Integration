@@ -9,7 +9,7 @@ import uuid
 
 
 TABLE_COLUMNS = {
-    "items": {"id", "name", "price", "stock", "gst", "created_at"},
+    "items": {"id", "name", "brand", "size", "variety", "price", "stock", "gst", "created_at"},
     "parties": {
         "id",
         "name",
@@ -528,6 +528,9 @@ class LocalDatabase:
                 CREATE TABLE IF NOT EXISTS items (
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
+                    brand TEXT NOT NULL DEFAULT '',
+                    size TEXT NOT NULL DEFAULT '',
+                    variety TEXT NOT NULL DEFAULT '',
                     price REAL NOT NULL DEFAULT 0,
                     stock INTEGER NOT NULL DEFAULT 0,
                     gst REAL NOT NULL DEFAULT 18,
@@ -588,6 +591,15 @@ class LocalDatabase:
                 );
                 """
             )
+            existing_item_columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(items)").fetchall()
+            }
+            for column_name in ("brand", "size", "variety"):
+                if column_name not in existing_item_columns:
+                    connection.execute(
+                        f"ALTER TABLE items ADD COLUMN {column_name} TEXT NOT NULL DEFAULT ''"
+                    )
             connection.commit()
         finally:
             connection.close()
