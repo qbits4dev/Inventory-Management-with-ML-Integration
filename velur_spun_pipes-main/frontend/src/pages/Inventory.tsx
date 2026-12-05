@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Search, Plus, Pencil, Trash2, Package } from "lucide-react";
 import { useERPStore } from "@/lib/store";
 import { formatMoney, getStockStatus } from "@/lib/mock-data";
-import { sortProductsByDiameter } from "@/lib/utils";
+import { sortProductsAlphabetically } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function Inventory() {
@@ -24,7 +24,7 @@ export default function Inventory() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", price: "", gst: "18", stock: "" });
 
-  const filtered = sortProductsByDiameter(
+  const filtered = sortProductsAlphabetically(
     items.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()))
   );
 

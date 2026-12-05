@@ -6,9 +6,10 @@
 **/.env.*
 **/__pycache__
 **/*.py[cod]
+**/*.db
+**/*.sqlite
+**/*.sqlite3
 **/.pytest_cache
 **/node_modules
 **/dist
-**/serviceAccountKey.json
-**/*firebase*json
 screenshots

@@ -8,10 +8,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { GripVertical, Plus, Trash2, Save, Receipt, ChevronDown, X } from 'lucide-react';
 import { useERPStore } from '@/lib/store';
 import { formatMoney } from '@/lib/mock-data';
-import { sortProductsByDiameter } from '@/lib/utils';
+import { sortProductsAlphabetically } from '@/lib/utils';
 import { toast } from 'sonner';
 
-const HSN = '68109990';
+const HSN = '6109';
 const UNITS = ['Nos', 'Mtr', 'Kg', 'Ton', 'Set', 'NONE'];
 
 // Tax options: label shown in UI, pct = numeric rate, type = GST (CGST+SGST) or IGST
@@ -175,7 +175,7 @@ export default function Sales() {
     setGstNumber(c.gst_number || '');
   }, [selectedCustomerId, customers]);
 
-  const sortedItems = sortProductsByDiameter(items);
+  const sortedItems = sortProductsAlphabetically(items);
 
   const updateRow = (idx: number, patch: Partial<BillRow>) => {
     setRows((prev) =>
@@ -569,7 +569,7 @@ export default function Sales() {
                 <Label>Description / Notes</Label>
                 <textarea
                   className="w-full min-h-[70px] rounded-md border border-input bg-background px-3 py-2 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-ring"
-                  placeholder="e.g. *UNLOADING IS YOUR IN-CHARGE"
+                  placeholder="e.g. Delivery expected within 7 days"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                 />

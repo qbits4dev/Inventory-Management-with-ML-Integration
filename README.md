@@ -1,4 +1,4 @@
-# Web Billing and Inventory Management with ML Integration
+# Cloth Store Billing and Inventory Management
 
 ## Description
 
@@ -64,7 +64,7 @@ The system provides separate admin and customer modules, enabling efficient orde
 - Flask
 
 ### Database
-- Firebase
+- SQLite
 
 ### Machine Learning
 - Random Forest
@@ -98,19 +98,21 @@ the Flask/Gunicorn backend in one container. No Docker Compose file is used.
 Build the image:
 
 ```bash
-docker build -t inventory-management-app .
+docker build -t bonagiri-cloth-store .
 ```
 
-Run it with Firebase credentials supplied by a service-account JSON file:
+Run it with a local admin account and a persistent SQLite volume:
 
 ```bash
+docker volume create bonagiri-cloth-store-data
+
 docker run --rm -p 5000:5000 \
   -e ADMIN_EMAIL="admin@example.com" \
   -e ADMIN_PASSWORD="change-me" \
-  -e FIREBASE_API_KEY="your-firebase-api-key" \
-  -v "$PWD/velur_spun_pipes-main/backend/serviceAccountKey.json:/app/backend/serviceAccountKey.json:ro" \
-  inventory-management-app
+  -v bonagiri-cloth-store-data:/app/data \
+  bonagiri-cloth-store
 ```
 
-Open `http://localhost:5000`. The frontend and `/api/*` endpoints are served by the
-same container. Never bake credentials into the Docker image.
+Open `http://localhost:5000`. The frontend, Flask API, and SQLite database all
+run inside the same container. The SQLite file is stored at
+`/app/data/inventory.db`. No Firebase account or cloud database is required.

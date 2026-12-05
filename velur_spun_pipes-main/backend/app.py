@@ -3,14 +3,11 @@ import io
 import math
 import csv
 import datetime
-import requests
 from dotenv import load_dotenv
 load_dotenv()
-os.environ["GRPC_DNS_RESOLVER"] = "native"
 
 from flask import Flask, request, jsonify, send_file, make_response
 from flask_cors import CORS
-from firebase_admin import firestore
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from reportlab.lib import colors
@@ -18,10 +15,18 @@ from reportlab.platypus import Table, TableStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
-from firebase_config import db
+from local_database import db
 
 app = Flask(__name__)
 CORS(app)
+
+@app.route('/healthz')
+def health():
+    return jsonify({
+        "status": "ok",
+        "database": "connected",
+        "database_path": db.database_path
+    }), 200
 
 FRONTEND_DIR = os.path.abspath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
@@ -87,14 +92,14 @@ def amount_in_words(amount):
     return words + ' Only'
 
 COMPANY = {
-    'name': 'VELUR SPUN PIPES',
-    'address': '220/100-C Paundamangalam Road, Santhi Nagar, Paramathi Velur, Pothanur, Namakkal-638181-Tamil Nadu',
-    'phone': '8883123667',
-    'gstin': '33AKDPR4705J1Z6',
+    'name': 'BONAGIRI CLOTH STORE',
+    'address': '12 Textile Market Road, Vellore, Tamil Nadu - 632001',
+    'phone': '9876543210',
+    'gstin': '33AAAVC1234A1Z5',
     'state': '33-Tamil Nadu',
-    'email': 'velurspunpipes@gmail.com',
+    'email': 'sales@bonagiriclothstore.example',
 }
-HSN = '68109990'
+HSN = '6109'
 
 # ─────────────────────────────────────────────
 # AUTH
@@ -105,26 +110,18 @@ def home():
     index_path = os.path.join(FRONTEND_DIR, 'index.html')
     if os.path.isfile(index_path):
         return send_file(index_path)
-    return '<h1>Velur Spun Pipes Backend</h1>'
+    return '<h1>Bonagiri Cloth Store Backend</h1>'
 
 @app.route('/api/login', methods=['POST'])
 def admin_login():
     try:
-        data = request.json
+        data = request.json or {}
         email = data.get('email', '').strip().lower()
         password = data.get('password', '').strip()
 
-        if email == os.getenv('ADMIN_EMAIL') and password == os.getenv('ADMIN_PASSWORD'):
-            return jsonify({"success": True, "user": {"id": "admin-1", "email": email, "name": "Admin", "role": "admin"}})
-
-        API_KEY = os.getenv('FIREBASE_API_KEY')
-        res = requests.post(
-            f'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={API_KEY}',
-            json={"email": email, "password": password, "returnSecureToken": True}
-        )
-        if res.status_code == 200:
-            d = res.json()
-            return jsonify({"success": True, "user": {"id": d.get('localId'), "email": d.get('email'), "name": "Admin", "role": "admin"}})
+        user = db.verify_user(email, password)
+        if user:
+            return jsonify({"success": True, "user": user})
         return jsonify({"success": False, "error": "Invalid credentials"}), 401
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -207,8 +204,7 @@ def add_party():
             'billing_address': d.get('billing_address', ''),
             'shipping_address': d.get('shipping_address', ''),
             'vehicle_number': d.get('vehicle_number', ''),
-            'eway_number': d.get('eway_number', ''),
-            'created_at': firestore.SERVER_TIMESTAMP
+            'eway_number': d.get('eway_number', '')
         })
         return jsonify({"success": True, "id": doc_ref.id}), 201
     except Exception as e:
@@ -275,7 +271,7 @@ def get_sales():
         search = request.args.get('search', '').strip().lower()
         offset = (page - 1) * limit
 
-        all_docs = list(db.collection('sales').order_by('created_at', direction=firestore.Query.DESCENDING).stream())
+        all_docs = list(db.collection('sales').order_by('created_at', direction='DESCENDING').stream())
 
         sales = []
         for doc in all_docs:
@@ -323,7 +319,7 @@ def save_sale():
 
         subtotal = 0
         validated_items = []
-        batch = db.batch()
+        stock_updates = []
 
         for item in items_req:
             item_docs = list(db.collection('items').where('name', '==', item['name']).limit(1).stream())
@@ -342,7 +338,7 @@ def save_sale():
             if doc_type == 'Tax Invoice':
                 if req_qty > current_stock:
                     return jsonify({"success": False, "error": f"Insufficient stock for {item['name']}. Available: {current_stock}"}), 400
-                batch.update(db_doc.reference, {'stock': current_stock - req_qty})
+                stock_updates.append((db_doc.id, current_stock - req_qty))
 
             base = db_price * req_qty
             discount_pct = float(item.get('discount_pct', 0))
@@ -395,36 +391,18 @@ def save_sale():
             'balance_due': balance_due,
             'notes': data.get('notes', ''),
             'status': 'Completed',
-            'doc_type': doc_type,
-            'created_at': firestore.SERVER_TIMESTAMP
+            'doc_type': doc_type
         }
 
-        # ── Sequential invoice number (atomic transaction) ────────────────
-        counter_ref = db.collection('counters').document('invoice_counter')
-
-        @firestore.transactional
-        def get_next_number(transaction, ref):
-            snapshot = ref.get(transaction=transaction)
-            next_num = (snapshot.get('value') or 0) + 1 if snapshot.exists else 1
-            transaction.set(ref, {'value': next_num})
-            return next_num
-
-        transaction = db.transaction()
-        next_num = get_next_number(transaction, counter_ref)
-        sale_data['invoice_number'] = next_num
-
-        _, doc_ref = db.collection('sales').add(sale_data)
-        if doc_type == 'Tax Invoice':
-            batch.commit()
-
-        return jsonify({"success": True, "id": doc_ref.id})
+        sale_id, _ = db.create_sale(sale_data, stock_updates)
+        return jsonify({"success": True, "id": sale_id})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 @app.route('/api/export_sales', methods=['GET'])
 def export_sales():
     try:
-        docs = list(db.collection('sales').order_by('created_at', direction=firestore.Query.DESCENDING).stream())
+        docs = list(db.collection('sales').order_by('created_at', direction='DESCENDING').stream())
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(['Date', 'Invoice Number', 'Party Name', 'Amount', 'Balance'])
@@ -503,10 +481,7 @@ SIGNATURE_IMAGE_PATH = next(
 
 # ── logo image path ───────────────────────────────────────────────────────────
 _LOGO_BASE = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'static', 'images', 'logo')
-LOGO_IMAGE_PATH = next(
-    (p for ext in ('.jpeg', '.jpg', '.png') if _os.path.exists(p := _LOGO_BASE + ext)),
-    _LOGO_BASE + '.jpeg'
-)
+LOGO_IMAGE_PATH = ''
 
 # ── number-to-words ──────────────────────────────────────────────────────────
 def _n2w(n):
@@ -681,19 +656,18 @@ def invoice_pdf(sale_id):
                         mask=mask, preserveAspectRatio=True)
         else:
             bx(logo_x, logo_y, LOGO_W, LOGO_H, lw=0.6)
-            put('VELUR', logo_x + LOGO_W / 2, logo_y + 44, sz=7, bold=True, align='C')
-            put('SPUN',  logo_x + LOGO_W / 2, logo_y + 34, sz=7, bold=True, align='C')
-            put('PIPES', logo_x + LOGO_W / 2, logo_y + 24, sz=7, bold=True, align='C')
+            put('BONAGIRI', logo_x + LOGO_W / 2, logo_y + 44, sz=7, bold=True, align='C')
+            put('CLOTH',  logo_x + LOGO_W / 2, logo_y + 34, sz=7, bold=True, align='C')
+            put('STORE', logo_x + LOGO_W / 2, logo_y + 24, sz=7, bold=True, align='C')
 
         # company text
         CX = LM + 70
-        put('VELUR SPUN PIPES', CX, cur - 16, sz=15, bold=True)
-        put('220/100-C Paundamangalam Road, Santhi Nagar, Paramathi Velur,',
+        put('BONAGIRI CLOTH STORE', CX, cur - 16, sz=15, bold=True)
+        put('12 Textile Market Road, Vellore, Tamil Nadu - 632001',
             CX, cur - 29, sz=7.5)
-        put('Pothanur, Namakkal-638181-Tamil Nadu', CX, cur - 39, sz=7.5)
-        put(f"Phone:  8883123667",          CX,       cur - 51, sz=8)
-        put(f"Email:  velurspunpipes@gmail.com", CX + 150, cur - 51, sz=8)
-        put(f"GSTIN: 33AKDPR4705J1Z6",      CX,       cur - 62, sz=8, bold=True)
+        put(f"Phone:  9876543210",          CX,       cur - 51, sz=8)
+        put(f"Email: sales@bonagiriclothstore.example", CX + 150, cur - 51, sz=8)
+        put(f"GSTIN: 33AAAVC1234A1Z5",      CX,       cur - 62, sz=8, bold=True)
         put(f"State: 33-Tamil Nadu",         CX + 150, cur - 62, sz=8, bold=True)
         cur = hdr_bot
 
@@ -789,7 +763,7 @@ def invoice_pdf(sale_id):
             item_rows.append([
                 _pc(str(i)),
                 _pl(name_cell),
-                _pc('68109990'),
+                _pc('6109'),
                 _pc(str(qty)),
                 _pc(item.get('unit', 'Nos')),
                 _pr(f"Rs. {price:,.2f}"),
@@ -845,7 +819,7 @@ def invoice_pdf(sale_id):
                 [_pc('', 7), _pc('', 7),
                  _pc('Rate\n(%)', 7, True), _pc('Amt\n(Rs.)', 7, True),
                  _pc('', 7)],
-                [_pc('68109990', 7), _pc(f"{ttax:,.2f}", 7),
+                [_pc('6109', 7), _pc(f"{ttax:,.2f}", 7),
                  _pc(f"{int(s_items[0].get('tax_pct', 18)) if s_items else 18}", 7),
                  _pc(f"{tgst:,.2f}", 7),
                  _pc(f"{tgst:,.2f}", 7)],
@@ -878,7 +852,7 @@ def invoice_pdf(sale_id):
                  _pc('Rate\n(%)', 7, True), _pc('Amt\n(Rs.)', 7, True),
                  _pc('Rate\n(%)', 7, True), _pc('Amt\n(Rs.)', 7, True),
                  _pc('', 7)],
-                [_pc('68109990', 7), _pc(f"{ttax:,.2f}", 7),
+                [_pc('6109', 7), _pc(f"{ttax:,.2f}", 7),
                  _pc('9', 7), _pc(f"{tgst / 2:,.2f}", 7),
                  _pc('9', 7), _pc(f"{tgst / 2:,.2f}", 7),
                  _pc(f"{tgst:,.2f}", 7)],
@@ -944,7 +918,7 @@ def invoice_pdf(sale_id):
             bx(LM, pm_bot, TW, PM_H, lw=0.6)
             hl(pm_bot, lw=0.8)
             put('Payment Mode:', LM + 4, cur - 12, sz=8, bold=True)
-            put('VELUR SPUN PIPES', LM + 4, cur - 24, sz=8)
+            put('BONAGIRI CLOTH STORE', LM + 4, cur - 24, sz=8)
             cur = pm_bot
 
         # Description | Terms & Conditions + Signature
@@ -961,10 +935,10 @@ def invoice_pdf(sale_id):
         if is_inv:
             dlines = []
             if vehicle: dlines.append(f"VEHICLE NO. {vehicle}")
-            dlines.append(f"HSN CODE . 68109990")
+            dlines.append(f"HSN CODE . 6109")
             if notes:   dlines.append(notes)
         else:
-            dlines = [notes] if notes else ['*Unloading is your in-charge']
+            dlines = [notes] if notes else ['Delivery terms subject to confirmation']
         dy = DESC_TOP - 24
         for dl in dlines[:5]:
             put(dl, LM + 4, dy, sz=8); dy -= 12
@@ -972,9 +946,9 @@ def invoice_pdf(sale_id):
         # Right: Terms & Conditions
         put('Terms & Conditions:', DMID + 4, DESC_TOP - 12, sz=8, bold=True)
         put('Thanks for doing business with us!', DMID + 4, DESC_TOP - 25, sz=8)
-        put('For VELUR SPUN PIPES:', DMID + 4, DESC_TOP - 42, sz=8, bold=True)
+        put('For BONAGIRI CLOTH STORE:', DMID + 4, DESC_TOP - 42, sz=8, bold=True)
 
-        # Signature image (between "For VELUR SPUN PIPES:" and "Authorized Signatory")
+        # Signature image (between "For BONAGIRI CLOTH STORE:" and "Authorized Signatory")
         SIG_W     = 108   # ~1.5 inches
         SIG_MAX_H = DESC_H - 58
         sig_y_bottom = DESC_BOT + 18

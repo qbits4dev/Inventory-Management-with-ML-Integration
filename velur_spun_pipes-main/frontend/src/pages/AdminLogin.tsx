@@ -28,9 +28,9 @@ export default function AdminLogin() {
       <Card className="w-full max-w-sm shadow-2xl">
         <CardHeader className="text-center pb-2">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold text-lg">
-            VSP
+            BCS
           </div>
-          <CardTitle className="text-xl">Velur Spun Pipes</CardTitle>
+          <CardTitle className="text-xl">Bonagiri Cloth Store</CardTitle>
           <p className="text-sm text-muted-foreground">Admin Portal</p>
         </CardHeader>
         <CardContent>

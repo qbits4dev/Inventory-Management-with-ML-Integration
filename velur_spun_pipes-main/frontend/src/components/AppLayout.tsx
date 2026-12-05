@@ -49,11 +49,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )}>
         <div className="flex h-16 items-center gap-3 border-b border-[hsl(215,25%,27%)] px-4">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-sm">
-            VSP
+            BCS
           </div>
           {!collapsed && (
             <div>
-              <h1 className="text-sm font-bold text-white truncate">Velur Spun Pipes</h1>
+              <h1 className="text-sm font-bold text-white truncate">Bonagiri Cloth Store</h1>
             </div>
           )}
         </div>
@@ -99,7 +99,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <button onClick={() => setCollapsed(!collapsed)} className="hidden lg:flex rounded-lg p-2 hover:bg-muted">
             <Menu className="h-5 w-5" />
           </button>
-          <h2 className="text-lg font-semibold">{pageTitles[location.pathname] || 'Velur Spun Pipes'}</h2>
+          <h2 className="text-lg font-semibold">{pageTitles[location.pathname] || 'Bonagiri Cloth Store'}</h2>
           <div className="ml-auto flex items-center gap-3">
             <Link to="/sales">
               <Button size="sm" className="gap-1.5">
