@@ -23,6 +23,13 @@ from firebase_config import db
 app = Flask(__name__)
 CORS(app)
 
+FRONTEND_DIR = os.path.abspath(os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    '..',
+    'frontend',
+    'dist',
+))
+
 # Register Unicode font for ₹ symbol support
 _FONT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ArialUnicode.ttf')
 if os.path.exists(_FONT_PATH):
@@ -95,6 +102,9 @@ HSN = '68109990'
 
 @app.route('/')
 def home():
+    index_path = os.path.join(FRONTEND_DIR, 'index.html')
+    if os.path.isfile(index_path):
+        return send_file(index_path)
     return '<h1>Velur Spun Pipes Backend</h1>'
 
 @app.route('/api/login', methods=['POST'])
@@ -996,6 +1006,22 @@ def invoice_pdf(sale_id):
     except Exception as e:
         import traceback
         return jsonify({"error": str(e), "trace": traceback.format_exc()}), 500
+
+@app.route('/<path:path>')
+def frontend_fallback(path):
+    if path.startswith('api/'):
+        return jsonify({"error": "Not found"}), 404
+
+    frontend_root = os.path.realpath(FRONTEND_DIR)
+    candidate = os.path.realpath(os.path.join(frontend_root, path))
+    if os.path.commonpath([frontend_root, candidate]) == frontend_root and os.path.isfile(candidate):
+        return send_file(candidate)
+
+    index_path = os.path.join(frontend_root, 'index.html')
+    if os.path.isfile(index_path) and not os.path.splitext(path)[1]:
+        return send_file(index_path)
+
+    return jsonify({"error": "Not found"}), 404
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)

@@ -89,3 +89,28 @@ Developed collaboratively as a team project.
 - Enhanced business insights
 - Improved stock prediction accuracy
 - Additional automation functionalities
+
+## Docker deployment
+
+The repository includes a single `Dockerfile` that builds the React frontend and runs
+the Flask/Gunicorn backend in one container. No Docker Compose file is used.
+
+Build the image:
+
+```bash
+docker build -t inventory-management-app .
+```
+
+Run it with Firebase credentials supplied by a service-account JSON file:
+
+```bash
+docker run --rm -p 5000:5000 \
+  -e ADMIN_EMAIL="admin@example.com" \
+  -e ADMIN_PASSWORD="change-me" \
+  -e FIREBASE_API_KEY="your-firebase-api-key" \
+  -v "$PWD/velur_spun_pipes-main/backend/serviceAccountKey.json:/app/backend/serviceAccountKey.json:ro" \
+  inventory-management-app
+```
+
+Open `http://localhost:5000`. The frontend and `/api/*` endpoints are served by the
+same container. Never bake credentials into the Docker image.
