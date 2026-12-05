@@ -370,10 +370,11 @@ class LocalDatabase:
             connection.close()
 
     def _ensure_environment_admin(self):
-        email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
-        password = os.environ.get("ADMIN_PASSWORD", "")
-        if email and password:
-            self.ensure_user(email, password, "Admin")
+        email = os.environ.get("ADMIN_EMAIL", "admin@example.com").strip().lower()
+        password = os.environ.get("ADMIN_PASSWORD", "AdminPass123!") or "AdminPass123!"
+        if not email:
+            email = "admin@example.com"
+        self.ensure_user(email, password, "Admin")
 
     def _hash_password(self, password, salt):
         digest = hashlib.pbkdf2_hmac(
@@ -391,27 +392,34 @@ class LocalDatabase:
         salt_text = base64.b64encode(salt).decode("ascii")
         connection = self._connect()
         try:
-            existing = connection.execute(
-                "SELECT id FROM users WHERE email = ?",
-                (email,),
-            ).fetchone()
-            if existing:
-                connection.execute(
-                    """
-                    UPDATE users
-                    SET password_salt = ?, password_hash = ?, name = ?, role = ?
-                    WHERE email = ?
-                    """,
-                    (salt_text, password_hash, name, "admin", email),
+            connection.execute(
+                """
+                INSERT INTO users (
+                    id,
+                    email,
+                    password_salt,
+                    password_hash,
+                    name,
+                    role,
+                    created_at
                 )
-            else:
-                connection.execute(
-                    """
-                    INSERT INTO users (id, email, password_salt, password_hash, name, role, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (str(uuid.uuid4()), email, salt_text, password_hash, name, "admin", _now_iso()),
-                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(email) DO UPDATE SET
+                    password_salt = excluded.password_salt,
+                    password_hash = excluded.password_hash,
+                    name = excluded.name,
+                    role = excluded.role
+                """,
+                (
+                    str(uuid.uuid4()),
+                    email,
+                    salt_text,
+                    password_hash,
+                    name,
+                    "admin",
+                    _now_iso(),
+                ),
+            )
             connection.commit()
         finally:
             connection.close()

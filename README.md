@@ -108,7 +108,7 @@ docker volume create bonagiri-cloth-store-data
 
 docker run --rm -p 5000:5000 \
   -e ADMIN_EMAIL="admin@example.com" \
-  -e ADMIN_PASSWORD="change-me" \
+  -e ADMIN_PASSWORD="AdminPass123!" \
   -v bonagiri-cloth-store-data:/app/data \
   bonagiri-cloth-store
 ```
@@ -116,3 +116,17 @@ docker run --rm -p 5000:5000 \
 Open `http://localhost:5000`. The frontend, Flask API, and SQLite database all
 run inside the same container. The SQLite file is stored at
 `/app/data/inventory.db`. No Firebase account or cloud database is required.
+
+## Coolify deployment
+
+Deploy this repository using the root `Dockerfile`, expose container port `5000`,
+and mount a persistent volume at `/app/data`.
+
+For a demo deployment, no admin environment variables are required. The container
+defaults to:
+
+- Email: `admin@example.com`
+- Password: `AdminPass123!`
+
+To use different credentials, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in Coolify.
+After changing those variables, redeploy and use the values configured in Coolify.

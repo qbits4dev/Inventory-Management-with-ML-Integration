@@ -13,6 +13,8 @@ FROM python:slim AS runtime
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PORT=5000 \
+    ADMIN_EMAIL=admin@example.com \
+    ADMIN_PASSWORD=AdminPass123! \
     DATABASE_PATH=/app/data/inventory.db
 
 WORKDIR /app
