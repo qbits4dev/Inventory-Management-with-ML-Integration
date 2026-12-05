@@ -7,11 +7,14 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 
+const DEMO_EMAIL = 'admin@example.com';
+const DEMO_PASSWORD = 'AdminPass123!';
+
 export default function AdminLogin() {
   const { login, isLoading } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(DEMO_EMAIL);
+  const [password, setPassword] = useState(DEMO_PASSWORD);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,6 +46,7 @@ export default function AdminLogin() {
                 placeholder="admin@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                autoComplete="username"
                 required
               />
             </div>
@@ -54,6 +58,7 @@ export default function AdminLogin() {
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
                 required
               />
             </div>
@@ -61,6 +66,17 @@ export default function AdminLogin() {
               {isLoading ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
+          <div className="mt-4 rounded-lg border bg-muted/40 p-3 text-sm">
+            <p className="mb-2 font-medium text-foreground">Demo credentials</p>
+            <div className="grid gap-1 text-muted-foreground">
+              <p>
+                Email: <code className="font-mono text-foreground">{DEMO_EMAIL}</code>
+              </p>
+              <p>
+                Password: <code className="font-mono text-foreground">{DEMO_PASSWORD}</code>
+              </p>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </div>
